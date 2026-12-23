@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barbu entre potes</title>
+<meta name="claude:search" content="Table de cartes en ligne pour jouer au Barbu (Taffaran) à quatre avec une variante maison en 32 cartes. Chaque joueur choisit à son tour un contrat parmi roi de cœur, dame de pique, tout atout, belote, salade, plis annoncés, réussite et dernier pli, et les points se comptent tout seuls. Tapis vert, cartes à jouer, pli précédent, arrière et scores sur le côté.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--felt:light-dark(#1d6b45,#0f3d27);--felt2:light-dark(#18583a,#0b2e1d);--ink:#f4f7f2;--mute:#bfd6c6;--red:#c8231c;--blk:#18202a;--gold:#ffd24a;--panel:light-dark(#0f4a2e,#082215)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(ellipse at 50% 40%,var(--felt),var(--felt2) 75%) fixed;color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;background:var(--gold);color:#1b1b1b;font-weight:500}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid #ffffff55}
+button.danger{background:#e8453c;color:#fff}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:0;padding:0 12px;background:#fff;color:#111}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 8px;font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.c{--w:56px;width:var(--w);height:calc(var(--w)*1.42);border-radius:calc(var(--w)*.12);background:linear-gradient(160deg,#fff 55%,#f1ede4);color:var(--blk);box-shadow:0 1px 0 #fff inset,0 2px 6px #0007;border:1px solid #00000022;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:calc(var(--w)*.06);font-size:calc(var(--w)*.27);font-weight:700;line-height:.9;user-select:none;flex:none;overflow:hidden}
+.c.red{color:var(--red)}
+.ix{display:flex;flex-direction:column;align-items:center;width:max-content;gap:1px}
+.ix i{font-style:normal;font-size:.82em}
+.ix.bot{justify-self:end;transform:rotate(180deg)}
+.mid{display:grid;place-items:center;min-height:0}
+.one{font-size:1.55em;line-height:1}
+.ace{font-size:2em;line-height:1}
+.face{width:72%;height:84%;border-radius:4px;display:grid;place-items:center;font:700 1.45em/1 "Playfair Display",Georgia,serif;border:1.5px solid currentColor;background:repeating-linear-gradient(135deg,#0000 0 4px,#0000000a 4px 8px)}
+.face small{display:block;font:700 .55em Rubik,sans-serif;text-align:center}
+.c.mini{--w:32px;font-size:13px;grid-template-rows:auto}
+.c.mini .mid,.c.mini .bot{display:none}
+#fan .c{--w:64px}
+</style>
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:12px 14px 190px}
+#home{text-align:center;padding-top:8vh}
+#home p{color:var(--mute);max-width:34em;margin:0 auto 20px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.fan{display:flex;justify-content:center;margin:24px 0 28px}
+.fan .c{margin:0 -14px;transform:rotate(var(--r)) translateY(var(--y))}
+</style>
+<div class="wrap">
+<section id="home">
+  <div class="fan" id="fan"></div>
+  <h1>Barbu entre potes</h1>
+  <p>Variante maison à 32 cartes : chacun choisit son jeu à son tour, les points se comptent tout seuls. Choisissez un nom de table et envoyez-le aux trois autres.</p>
+  <form id="joinForm" class="row">
+    <input id="tableCode" placeholder="nom de la table, ex. salon" maxlength="24" autocomplete="off" aria-label="Nom de la table">
+    <button>Rejoindre</button>
+  </form>
+  <p id="homeMsg" style="margin-top:16px"></p>
+</section>
+
+<style>
+#game{display:none}
+.layout{display:grid;gap:14px}
+@media(min-width:900px){.layout{grid-template-columns:minmax(0,1fr) 320px;align-items:start}#side{position:sticky;top:12px;max-height:calc(100vh - 190px);overflow:auto}}
+.top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.chip{background:#00000033;border-radius:10px;padding:6px 8px;font-size:13px;border:2px solid transparent;overflow:hidden;text-overflow:ellipsis}
+.chip b{display:block;font-size:18px}
+.chip.turn{border-color:var(--gold)}
+.chip .tag{display:table;font-size:11px;background:var(--gold);color:#111;border-radius:6px;padding:0 5px;margin-top:2px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px}
+.bar .info{font-size:14px;color:var(--mute)}
+.bar .info strong{color:var(--ink)}
+.tbtn{min-height:36px;padding:0 10px;font-size:14px}
+</style>
+<section id="game">
+<div class="layout">
+<div>
+  <div class="top" id="scores"></div>
+  <div class="bar"><div class="info" id="info"></div>
+    <div class="row" style="gap:6px"><button class="ghost tbtn" id="bMore">Menu ⋯</button></div>
+  </div>
+  <p id="sync" style="font-size:12px;color:var(--mute);margin:-4px 0 8px"></p>
+
+<style>
+.table{position:relative;height:clamp(320px,52vh,460px);border-radius:24px;background:#00000022;box-shadow:inset 0 0 0 2px #ffffff18}
+.seat{position:absolute;text-align:center;font-size:13px;line-height:1.2;max-width:34%}
+.seat .nm{font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat.turn .nm{color:var(--gold)}
+.seat .sub{color:var(--mute);font-size:12px}
+.s-top{top:10px;left:50%;transform:translateX(-50%)}
+.s-left{left:8px;top:50%;transform:translateY(-50%)}
+.s-right{right:8px;top:50%;transform:translateY(-50%)}
+.s-bot{bottom:8px;left:50%;transform:translateX(-50%);max-width:60%}
+.backs{display:flex;justify-content:center;margin-top:4px}
+.back{width:16px;height:24px;border-radius:3px;background:repeating-linear-gradient(45deg,#b8322b 0 3px,#8f241f 3px 6px);border:1.5px solid #fff;margin:0 -4px}
+.center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.trick{position:relative;width:200px;height:240px}
+.trick .c{position:absolute;left:50%;top:50%}
+.t-bot{transform:translate(-50%,12%)}
+.t-top{transform:translate(-50%,-112%)}
+.t-left{transform:translate(-125%,-50%)}
+.t-right{transform:translate(25%,-50%)}
+.prev{position:absolute;top:8px;left:8px;background:#00000040;border-radius:10px;padding:6px;font-size:11px;color:var(--mute);z-index:2}
+.prev .cs{display:flex;gap:3px;margin-top:3px}
+.prev .cs div{text-align:center}
+.prev .who{font-size:10px;max-width:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prev .win .c{box-shadow:0 0 0 2px var(--gold)}
+@media(max-width:520px){.prev{top:auto;bottom:56px}}
+.rows{display:grid;gap:6px;width:min(94%,520px)}
+.rrow{display:flex;align-items:center;gap:4px;min-height:44px}
+.rrow .lab{width:22px;font-size:20px}
+.rrow .c{--w:34px}
+.rrow .slot{width:34px;height:48px;border-radius:6px;border:1.5px dashed #ffffff33;flex:none}
+.rrow .c.last{box-shadow:0 0 0 2px var(--gold)}
+</style>
+  <div class="table" id="table"></div>
+
+<style>
+#hand{position:fixed;left:0;right:0;bottom:0;padding:10px 8px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#00000077 30%);display:flex;justify-content:center;flex-wrap:nowrap;z-index:5}
+#hand .c{--w:min(11.4vw,74px);margin:0 -2px;transition:transform .12s}
+#hand button.c{min-height:0;cursor:pointer}
+#hand button.c.ok{transform:translateY(-10px);box-shadow:0 0 0 3px var(--gold),0 4px 10px #0007}
+#hand button.c.no{filter:brightness(.62)}
+#hand button.c:disabled{opacity:1;cursor:default}
+#panel{margin-top:12px}
+.box{background:var(--panel);border-radius:16px;padding:14px;margin-bottom:10px}
+.box h2{margin:0 0 10px;font-size:20px}
+.box p{margin:0 0 10px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.grid button{min-height:52px}
+.seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.seatbox{background:#00000033;border-radius:12px;padding:10px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;background:#00000033;border-radius:10px;padding:0 10px}
+.chk input{width:22px;height:22px;min-height:0}
+.reveal{display:grid;gap:8px}
+.reveal .who{font-size:14px;margin-bottom:4px}
+.reveal .cs{display:flex;flex-wrap:wrap;gap:3px}
+</style>
+  <div id="panel"></div>
+</div>
+
+<style>
+#side .box h2{font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:5px 3px;text-align:right;border-bottom:1px solid #ffffff1f;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:500;max-width:60px;overflow:hidden;text-overflow:ellipsis}
+.pos{color:#9cf09c}.neg{color:#ffb0a8}
+.scroll{overflow-x:auto}
+.log{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
+</style>
+<aside id="side"></aside>
+</div>
+</section>
+</div>
+<div id="hand"></div>
+
+<style>
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;z-index:20;display:none;max-width:90vw}
+dialog{border:0;border-radius:16px;background:var(--panel);color:var(--ink);max-width:min(560px,94vw);width:100%;padding:16px}
+dialog::backdrop{background:#0008}
+dialog h2{font-size:18px;margin:18px 0 6px}
+.rules h3{margin:14px 0 4px;font-size:16px}.rules p{margin:0;color:var(--mute);font-size:14px}
+</style>
+<div id="toast" role="status"></div>
+<dialog id="dlg"><div id="dlgBody"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="dlgClose">Fermer</button></div></dialog>
+
+<script>
+let fbReady; const fbPromise = new Promise(r => fbReady = r);
+window.claude = { use: n => fbPromise.then(api => api[n] || null) };
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+const app = initializeApp({
+  apiKey: "AIzaSyAJqOeeb5s_H250a4jDE5pYX2LtZR8bmG0",
+  authDomain: "tableau-c4c9c.firebaseapp.com",
+  databaseURL: "https://tableau-c4c9c-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "tableau-c4c9c",
+  storageBucket: "tableau-c4c9c.firebasestorage.app",
+  messagingSenderId: "121955912172",
+  appId: "1:121955912172:web:97804faed297fbe22bd8c9"
+});
+try {
+  const { user } = await signInAnonymously(getAuth(app));
+  const base = getDatabase(app);
+  // La partie est stockée en texte JSON : Firebase supprime sinon les listes vides
+  fbReady({
+    user: { id: async () => user.uid },
+    db: { doc: path => ({
+      onSnapshot: (next, error) => onValue(ref(base, path), snap => {
+        const v = snap.val();
+        next({ exists: v !== null, metadata: { fromCache: false }, data: () => JSON.parse(v.json) });
+      }, error),
+      set: value => set(ref(base, path), { json: JSON.stringify(value) })
+    }) }
+  });
+} catch (e) {
+  console.error(e);
+  fbReady({});
+}
+</script>
+<script src="engine.js"></script>
+<script>
+{
+const B = window.Barbu;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const SYM = {S:'♠',H:'♥',D:'♦',C:'♣'};
+const RK = r => r === '10' ? '10' : ({J:'V',Q:'D',K:'R',A:'A'}[r] || r);
+const isRed = c => /[HD]$/.test(c);
+
+function cardHTML(c, extra = '', tag = 'div', attrs = '') {
+  const rk = B.rank(c), r = RK(rk), s = SYM[B.suit(c)];
+  let mid;
+  if (rk === 'A') mid = `<span class="ace">${s}</span>`;
+  else if (['J','Q','K'].includes(rk)) mid = `<span class="face"><span>${r}<small>${s}</small></span></span>`;
+  else mid = `<span class="one">${s}</span>`;
+  return `<${tag} class="c ${isRed(c) ? 'red' : ''} ${extra}" ${attrs}><span class="ix"><b>${r}</b><i>${s}</i></span><span class="mid">${mid}</span><span class="ix bot"><b>${r}</b><i>${s}</i></span></${tag}>`;
+}
+
+$('fan').innerHTML = ['KH','QS','JC','AD','10H'].map((c, i) => cardHTML(c, '', 'div', `style="--r:${(i-2)*9}deg;--y:${Math.abs(i-2)*6}px"`)).join('');
+
+let db = null, roomApi = null, room = null, myId = null, code = null, unsub = null, S = null;
+
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3200); }
+
+function localId() {
+  try { let v = localStorage.getItem('barbu-id'); if (!v) { v = 'loc-' + Math.random().toString(36).slice(2); localStorage.setItem('barbu-id', v); } return v; }
+  catch { return 'loc-' + Math.random().toString(36).slice(2); }
+}
+
+async function init() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h) $('tableCode').value = h;
+  else try { $('tableCode').value = localStorage.getItem('barbu-table') || ''; } catch {}
+  $('homeMsg').textContent = 'Connexion…';
+  try { const user = await claude.use('user'); myId = user ? await user.id() : null; } catch {}
+  if (!myId) myId = localId();
+  db = await claude.use('db');
+  if (!db) { $('homeMsg').textContent = "Connexion à Firebase impossible. Vérifie que la connexion anonyme est activée."; return; }
+  $('homeMsg').textContent = '';
+  claude.use('room').then(r => { roomApi = r; if (code) joinRoom(); }).catch(() => {});
+  if (h) join(h);
+}
+
+// Synchro instantanée entre joueurs (en plus de la sauvegarde)
+async function joinRoom() {
+  if (!roomApi || !code) return;
+  try {
+    if (room && room.leave) room.leave();
+    room = roomApi.join ? await roomApi.join('barbu-' + code) : roomApi;
+    syncInfo.room = true; showSync();
+    room.on('state', d => {
+      if (!d || d.code !== code || !d.s || typeof d.s !== 'object') return;
+      if (d.s.t) { syncInfo.last = Date.now() - d.s.t; syncInfo.via = 'direct'; showSync(); }
+      if (!S || (d.s.v || 0) > (S.v || 0)) { S = Object.assign({}, d.s, { prev: null }); render(); }
+    });
+  } catch { room = null; }
+}
+
+$('joinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('tableCode').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  if (!v) return toast('Donne un nom à la table');
+  if (!db) return toast('Connexion en cours, réessaie dans un instant');
+  join(v);
+});
+
+function join(c) {
+  code = c;
+  try { localStorage.setItem('barbu-table', c); } catch {}
+  if (location.hash.slice(1) !== c) location.hash = c;
+  if (unsub) try { unsub(); } catch {}
+  $('home').style.display = 'none';
+  $('game').style.display = 'block';
+  $('panel').innerHTML = '<div class="box"><p>Chargement de la table…</p></div>';
+  joinRoom();
+  const timer = setTimeout(() => { if (S === null) $('panel').innerHTML = '<div class="box"><p>La table met du temps à charger. Vérifie ta connexion.</p></div>'; }, 10000);
+  unsub = db.doc('tables/' + c).onSnapshot(snap => {
+    clearTimeout(timer);
+    if (!snap.exists) { if (snap.metadata && snap.metadata.fromCache) return; S = false; }
+    else {
+      const d = snap.data();
+      if (S && d.v < S.v) return; // version plus ancienne que ce qu'on a déjà reçu
+      if (d.t && (!S || d.v > S.v)) { syncInfo.last = Date.now() - d.t; syncInfo.via = 'sauvegarde'; showSync(); }
+      S = d;
+    }
+    render();
+  }, err => { clearTimeout(timer); $('panel').innerHTML = `<div class="box"><p>Erreur : ${esc(err && err.message || err)}</p></div>`; });
+}
+
+let queue = Promise.resolve();
+function save(next) { queue = queue.then(() => doSave(next)); return queue; }
+const syncInfo = { room: false, last: null, via: '' };
+function showSync() {
+  const el = $('sync'); if (!el) return;
+  el.textContent = (syncInfo.last !== null ? `Dernier coup reçu en ${(Math.max(0, syncInfo.last) / 1000).toFixed(1)} s ` : '');
+}
+async function doSave(next) {
+  try {
+    const prev = S ? stripPrev(S) : null;
+    next.v = ((S && S.v) || 0) + 1;
+    next.prev = prev ? JSON.stringify(prev) : null;
+    next.t = Date.now();
+    S = next; render(); // affichage immédiat
+    if (room) try { room.emit('state', { code, s: stripPrev(next) }); } catch {}
+    await db.doc('tables/' + code).set(next);
+  } catch (e) { toast("Pas pu enregistrer : " + (e && e.message || e)); }
+}
+function act(fn) { try { save(fn(B.clone(stripPrev(S)))); } catch (e) { toast(e.message); } }
+const stripPrev = s => { const o = Object.assign({}, s); delete o.prev; return o; };
+
+const mySeat = () => S && S.players ? S.players.findIndex(p => p && p.id === myId) : -1;
+const nm = i => B.pname(S, i);
+const sign = d => (d > 0 ? '+' : '') + d;
+
+function render() {
+  $('hand').innerHTML = '';
+  if (S === false) return renderCreate();
+  if (S.phase === 'lobby') return renderLobby();
+  renderGame();
+}
+
+function contractChecks(sel) {
+  return `<div class="grid">${B.CONTRACT_IDS.map(id => `<label class="chk"><input type="checkbox" value="${id}" ${sel.includes(id) ? 'checked' : ''}> ${B.CONTRACTS[id].name}</label>`).join('')}</div>`;
+}
+function renderCreate() {
+  $('scores').innerHTML = ''; $('side').innerHTML = ''; $('info').innerHTML = `Table <strong>${esc(code)}</strong>`; $('table').style.display = 'none';
+  $('panel').innerHTML = `<div class="box"><h2>Nouvelle table</h2><p>Coche les jeux de la partie. Chaque joueur jouera chaque jeu une fois en tant qu'acheteur.</p>${contractChecks(B.CONTRACT_IDS)}<div class="row" style="margin-top:12px;justify-content:flex-start"><button id="bCreate">Créer la table</button><button class="ghost" id="bHome">Autre table</button></div></div>`;
+  $('bCreate').onclick = () => {
+    const sel = [...document.querySelectorAll('#panel input[type=checkbox]:checked')].map(x => x.value);
+    if (!sel.length) return toast('Coche au moins un jeu');
+    save(B.newGame(sel));
+  };
+  $('bHome').onclick = goHome;
+}
+function goHome() { if (unsub) try { unsub(); } catch {} unsub = null; S = null; location.hash = ''; $('game').style.display = 'none'; $('home').style.display = 'block'; $('hand').innerHTML = ''; }
+
+function renderLobby() {
+  $('table').style.display = 'none';
+  $('scores').innerHTML = ''; $('side').innerHTML = '';
+  $('info').innerHTML = `Table <strong>${esc(code)}</strong> · envoie ce nom aux autres`;
+  const me = mySeat();
+  let myName = '';
+  try { myName = localStorage.getItem('barbu-name') || ''; } catch {}
+  const seats = S.players.map((p, i) => `<div class="seatbox">${p ? `<strong>${esc(p.name)}${p.id === myId ? ' (toi)' : ''}</strong>` : `<span style="color:var(--mute)">Place libre</span><button class="tbtn" data-seat="${i}">M'asseoir ici</button>`}</div>`).join('');
+  $('panel').innerHTML = `
+    <div class="box"><h2>Places</h2>
+      <div class="row" style="justify-content:flex-start;margin-bottom:10px"><input id="nameIn" placeholder="Ton prénom" maxlength="20" value="${esc(myName)}" aria-label="Ton prénom"></div>
+      <div class="seats">${seats}</div>
+      <div class="row" style="justify-content:flex-start;margin-top:12px">
+        <button id="bStart" ${S.players.every(Boolean) && me >= 0 ? '' : 'disabled'}>Lancer la partie</button>
+        ${me >= 0 ? '<button class="ghost" id="bLeave">Quitter ma place</button>' : ''}
+      </div>
+      <p style="margin-top:10px">L'ordre des places est le sens du jeu.</p>
+    </div>
+    <div class="box"><h2>Jeux de la partie</h2>${contractChecks(S.contracts)}<p style="margin-top:8px">${S.contracts.length} jeux × 4 joueurs = ${S.contracts.length * 4} donnes.</p></div>`;
+  document.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => {
+    const n = $('nameIn').value.trim();
+    if (!n) { $('nameIn').focus(); return toast("Écris ton prénom d'abord"); }
+    try { localStorage.setItem('barbu-name', n); } catch {}
+    act(st => B.seat(st, +b.dataset.seat, myId, n));
+  });
+  if ($('bLeave')) $('bLeave').onclick = () => act(st => B.leave(st, myId));
+  $('bStart').onclick = () => act(st => B.start(st));
+  document.querySelectorAll('#panel input[type=checkbox]').forEach(x => x.onchange = () => {
+    const sel = [...document.querySelectorAll('#panel input[type=checkbox]:checked')].map(y => y.value);
+    if (!sel.length) { x.checked = true; return toast('Il faut au moins un jeu'); }
+    act(st => { st.contracts = B.CONTRACT_IDS.filter(id => sel.includes(id)); return st; });
+  });
+}
+
+function renderSide() {
+  const rows = (S.history || []).map(h => {
+    const label = h.adjust ? 'Ajust.' + (h.note ? ' · ' + esc(h.note) : '') : h.faute ? esc(h.note || 'Faute') : `${h.deal}. ${esc(B.CONTRACTS[h.contract].short)}${h.trump ? ' ' + SYM[h.trump] : ''} · ${esc(nm(h.buyer))}`;
+    return `<tr><td>${label}</td>${h.delta.map(d => `<td class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${d ? sign(d) : ''}</td>`).join('')}</tr>`;
+  }).reverse().join('');
+  $('side').innerHTML = `<div class="box"><h2>Scores</h2><div class="scroll"><table><tr><th>Donne</th>${[0,1,2,3].map(i => `<th>${esc(nm(i))}</th>`).join('')}</tr><tr><th>Total</th>${S.scores.map(s => `<th class="${s < 0 ? 'neg' : ''}">${s}</th>`).join('')}</tr>${rows}</table></div></div>
+    ${S.log && S.log.length ? `<div class="box"><h2>Ce qui vient de se passer</h2><ul class="log">${S.log.slice(-8).reverse().map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}`;
+}
+
+function renderGame() {
+  const me = mySeat();
+  const view = me >= 0 ? me : 0;
+  const pos = i => ['bot', 'left', 'top', 'right'][(i - view + 4) % 4];
+  const active = ['play','bid','choose','trump'].includes(S.phase);
+  $('table').style.display = 'block';
+
+  $('scores').innerHTML = S.players.map((p, i) => `<div class="chip ${S.toPlay === i && active ? 'turn' : ''}">${esc(nm(i))}${i === S.buyer && S.phase !== 'over' ? '<span class="tag">acheteur</span>' : ''}<b class="${S.scores[i] < 0 ? 'neg' : ''}">${S.scores[i]}</b></div>`).join('');
+
+  const total = S.contracts.length * 4;
+  const ctr = S.contract ? B.CONTRACTS[S.contract].name + (S.trump ? ' ' + SYM[S.trump] : '') : '—';
+  $('info').innerHTML = S.phase === 'over' ? `<strong>Partie terminée</strong>` : `Donne <strong>${S.dealNo + 1}/${total}</strong> · <strong>${esc(ctr)}</strong>`;
+
+  let seatsHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const p = pos(i);
+    const n = S.hands ? S.hands[i].length : 0;
+    let sub = '';
+    if (S.contract && S.contract !== 'reussite') sub = `${S.tricksWon[i]} pli${S.tricksWon[i] > 1 ? 's' : ''}`;
+    if (S.contract === 'plis' && S.bids[i] !== null) sub += ` / ${S.bids[i]} annoncé${S.bids[i] > 1 ? 's' : ''}`;
+    if (S.contract === 'reussite') sub = S.finished.includes(i) ? `fini ${S.finished.indexOf(i) + 1}e` : `${n} carte${n > 1 ? 's' : ''}`;
+    if (S.contract === 'belote' && S.annonces[i].length && S.phase === 'play') sub += ' · ' + S.annonces[i].map(a => `${a.type} (${a.pts})`).join(', ');
+    seatsHTML += `<div class="seat s-${p} ${S.toPlay === i && active ? 'turn' : ''}">${p === 'bot' ? '' : `<div class="nm">${esc(nm(i))}</div><div class="backs">${'<span class="back"></span>'.repeat(n)}</div>`}<div class="sub">${p === 'bot' && me < 0 ? esc(nm(i)) + ' · ' : ''}${esc(sub)}</div></div>`;
+  }
+
+  let center = '', prev = '';
+  if (S.contract === 'reussite' && S.rows) {
+    center = `<div class="rows">${B.SUITS.map(su => {
+      const r = S.rows[su];
+      const cells = B.RANKS.map((rk, i) => r && i >= r.lo && i <= r.hi ? cardHTML(rk + su, 'mini' + (S.lastPlay && S.lastPlay.c === rk + su ? ' last' : '')) : '<span class="slot"></span>').join('');
+      return `<div class="rrow"><span class="lab" style="color:${/[HD]/.test(su) ? '#ff7a70' : '#fff'}">${SYM[su]}</span>${cells}</div>`;
+    }).join('')}</div>`;
+    if (S.lastPlay) prev = `<div class="prev">Dernière carte : ${esc(nm(S.lastPlay.p))}</div>`;
+  } else if (['play','dealEnd','claim'].includes(S.phase)) {
+    center = `<div class="trick">${S.trick.map(t => cardHTML(t.c, 't-' + pos(t.p))).join('')}</div>`;
+    if (S.lastTrick) prev = `<div class="prev">Pli précédent<div class="cs">${S.lastTrick.cards.map(t => `<div class="${t.p === S.lastTrick.winner ? 'win' : ''}">${cardHTML(t.c, 'mini')}<div class="who">${esc(nm(t.p))}</div></div>`).join('')}</div></div>`;
+  }
+  $('table').innerHTML = prev + seatsHTML + `<div class="center">${center}</div>`;
+
+  if (me >= 0 && S.hands && S.phase !== 'over') {
+    const L = B.legal(S, me);
+    const myTurn = S.phase === 'play' && S.toPlay === me;
+    $('hand').innerHTML = S.hands[me].map(c => {
+      const ok = myTurn && L.includes(c);
+      return cardHTML(c, myTurn ? (ok ? 'ok' : 'no') : '', 'button', `data-c="${c}" ${ok ? '' : 'disabled'} aria-label="${c}"`);
+    }).join('');
+    $('hand').querySelectorAll('button[data-c]').forEach(b => b.onclick = () => act(st => B.play(st, me, b.dataset.c)));
+  }
+
+  let html = '';
+  const isBuyer = me === S.buyer;
+  if (S.phase === 'choose') {
+    html = isBuyer
+      ? `<div class="box"><h2>À toi de choisir le jeu</h2><p>Regarde ta main puis choisis.</p><div class="grid">${S.remaining[me].map(c => `<button data-ct="${c}">${B.CONTRACTS[c].name}</button>`).join('')}</div></div>`
+      : `<div class="box"><p>${esc(nm(S.buyer))} choisit le jeu… Jeux restants pour lui : ${S.remaining[S.buyer].map(c => B.CONTRACTS[c].short).join(', ')}</p></div>`;
+  } else if (S.phase === 'trump') {
+    html = isBuyer
+      ? `<div class="box"><h2>Choisis l'atout</h2><div class="grid">${B.SUITS.map(s => `<button data-tr="${s}">${SYM[s]} ${B.SUIT_NAME[s]}</button>`).join('')}</div></div>`
+      : `<div class="box"><p>${esc(nm(S.buyer))} choisit l'atout…</p></div>`;
+  } else if (S.phase === 'bid') {
+    const f = B.forbiddenBid(S);
+    html = S.toPlay === me
+      ? `<div class="box"><h2>Combien de plis vas-tu faire ?</h2>${f !== null ? `<p>Tu ne peux pas annoncer ${f} : le total ferait 8.</p>` : ''}<div class="grid" style="grid-template-columns:repeat(5,minmax(0,1fr))">${[0,1,2,3,4,5,6,7,8].map(n => `<button data-bid="${n}" ${n === f ? 'disabled' : ''}>${n}</button>`).join('')}</div></div>`
+      : `<div class="box"><p>${esc(nm(S.toPlay))} annonce…</p></div>`;
+  } else if (S.phase === 'play') {
+    let t = S.toPlay === me ? '<strong>À toi de jouer.</strong> Les cartes jouables sont surélevées.' : `${esc(nm(S.toPlay))} joue…`;
+    if (S.contract === 'reussite' && Object.values(S.rows).filter(Boolean).length < 2) t += ' Il faut poser un valet.';
+    if (S.contract === 'dame' && !S.broken) t += ' Le cœur n\'est pas encore cassé.';
+    html = `<div class="box"><p style="margin:0">${t}</p>${B.canClaim(S, me) ? `<div class="row" style="justify-content:flex-start;margin-top:10px"><button class="ghost" id="bClaim">Arrière : je prends tous les plis restants</button></div>` : ''}</div>`;
+  } else if (S.phase === 'claim') {
+    const c = S.claim.p;
+    const hands = [0,1,2,3].filter(p => S.hands[p].length).map(p => `<div><div class="who">${esc(nm(p))}${p === c ? ' (arrière)' : ''}</div><div class="cs">${S.hands[p].map(x => cardHTML(x, 'mini')).join('')}</div></div>`).join('');
+    let btns = '';
+    if (me === c) btns = '<button class="ghost" id="bUnclaim">Retirer mon arrière</button>';
+    else if (me >= 0 && !S.claim.ok.includes(me)) btns = '<button id="bOk">OK, c\'est bon</button><button class="danger" id="bFalse">Fausse arrière !</button>';
+    else if (me >= 0) btns = '<span style="color:var(--mute)">En attente des autres…</span>';
+    html = `<div class="box"><h2>${esc(nm(c))} annonce arrière</h2><p>Toutes les mains sont visibles. Si quelqu'un crie « fausse arrière », la page vérifie si ${esc(nm(c))} pouvait vraiment tout prendre, quoi que jouent les autres. Si c'est faux, il prend le jeu en moins (−${B.CLAIM_PEN[S.contract]}${c === S.buyer ? ' ×2' : ''}).</p><div class="reveal">${hands}</div><div class="row" style="justify-content:flex-start;margin-top:12px">${btns}</div><p style="margin-top:8px">Validé par : ${S.claim.ok.map(nm).map(esc).join(', ') || 'personne pour l\'instant'}</p></div>`;
+  } else if (S.phase === 'dealEnd') {
+    const r = S.dealResult;
+    html = `<div class="box"><h2>Fin de la donne · ${esc(B.CONTRACTS[S.contract].name)}</h2><table><tr><th>Joueur</th><th>Détail</th><th>Points</th></tr>${r.delta.map((d, i) => `<tr><td>${esc(nm(i))}${i === S.buyer ? ' (×2)' : ''}</td><td>${esc(r.detail[i] || '')}</td><td class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${sign(d)}</td></tr>`).join('')}</table>
+      <div class="row" style="justify-content:flex-start;margin-top:12px">${me >= 0 ? '<button id="bNext">Donne suivante</button>' : ''}</div></div>`;
+  } else if (S.phase === 'over') {
+    const rank = [0,1,2,3].sort((a, b) => S.scores[b] - S.scores[a]);
+    html = `<div class="box"><h2>Classement final</h2><table>${rank.map((i, k) => `<tr><td>${k + 1}. ${esc(nm(i))}</td><td class="${S.scores[i] < 0 ? 'neg' : 'pos'}">${S.scores[i]}</td></tr>`).join('')}</table>
+      <div class="row" style="justify-content:flex-start;margin-top:12px">${me >= 0 ? '<button id="bAgain">Nouvelle partie, mêmes places</button>' : ''}</div></div>`;
+  }
+  $('panel').innerHTML = html;
+  renderSide();
+
+  document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => act(st => B.choose(st, me, b.dataset.ct)));
+  document.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => act(st => B.chooseTrump(st, me, b.dataset.tr)));
+  document.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => act(st => B.bid(st, me, +b.dataset.bid)));
+  if ($('bNext')) $('bNext').onclick = () => act(st => B.nextDeal(st));
+  if ($('bAgain')) $('bAgain').onclick = () => act(st => { const g = B.newGame(st.contracts); g.players = st.players; return B.start(g); });
+  if ($('bClaim')) $('bClaim').onclick = () => act(st => B.claim(st, me));
+  if ($('bUnclaim')) $('bUnclaim').onclick = () => act(st => B.cancelClaim(st, me));
+  if ($('bOk')) $('bOk').onclick = () => act(st => B.acceptClaim(st, me));
+  if ($('bFalse')) $('bFalse').onclick = () => act(st => B.contestClaim(st, me));
+}
+
+function openDlg(html) { $('dlgBody').innerHTML = html; $('dlg').showModal(); }
+$('dlgClose').onclick = () => $('dlg').close();
+function twoStep(btn, label, fn) {
+  btn.onclick = () => { if (btn.dataset.sure) { fn(); $('dlg').close(); } else { btn.dataset.sure = 1; btn.textContent = label; } };
+}
+
+$('bMore').onclick = () => {
+  const me = mySeat();
+  const inGame = S && S.phase && S.phase !== 'lobby';
+  const inDeal = inGame && ['choose','trump','bid','play','claim'].includes(S.phase);
+  const opts = [0,1,2,3].map(i => `<option value="${i}">${esc(nm(i))}</option>`).join('');
+  openDlg(`
+    ${inGame && me >= 0 ? `
+    ${inDeal ? `<h2 style="margin-top:0">Faute</h2><p style="color:var(--mute);margin:0 0 8px">Quelqu'un a parlé ou montré son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p>
+    <div class="row" style="justify-content:flex-start"><select id="fauteP" aria-label="Joueur fautif">${opts}</select><button class="danger" id="fauteGo">Faute : −200</button></div>` : ''}
+    <h2 ${inDeal ? '' : 'style="margin-top:0"'}>Ajuster les scores</h2><p style="color:var(--mute);margin:0 0 8px">Pour ce que vous réglez en vocal (capot annoncé…).</p>
+    <div class="row" style="justify-content:flex-start">
+      <select id="adjP" aria-label="Joueur">${opts}</select>
+      <input id="adjV" type="number" inputmode="numeric" placeholder="ex. -520" style="width:110px" aria-label="Points">
+      <input id="adjN" placeholder="raison" maxlength="60" style="width:140px" aria-label="Raison">
+      <button id="adjGo">Ajouter</button></div>
+    <h2>Annuler</h2><p style="color:var(--mute);margin:0 0 8px">Revient à l'état juste avant la dernière action (une carte jouée par erreur…).</p>
+    <button class="ghost" id="undo" ${S.prev ? '' : 'disabled'}>Annuler la dernière action</button>
+    <h2>Recommencer</h2><button class="ghost" id="reset">Effacer la partie et revenir au salon</button>` : ''}
+    <h2 ${inGame && me >= 0 ? '' : 'style="margin-top:0"'}>Règles</h2>${RULES}
+    <div class="row" style="justify-content:flex-start;margin-top:12px"><button class="ghost" id="goHome">Changer de table</button></div>`);
+  if ($('fauteGo')) twoStep($('fauteGo'), 'Confirmer la faute', () => act(st => B.faute(st, +$('fauteP').value)));
+  if ($('adjGo')) $('adjGo').onclick = () => { act(st => B.adjust(st, +$('adjP').value, $('adjV').value, $('adjN').value.trim())); $('dlg').close(); };
+  if ($('undo')) twoStep($('undo'), "Confirmer l'annulation", () => {
+    const old = JSON.parse(S.prev); delete old.prev;
+    old.log = (old.log || []).concat(`${nm(me)} a annulé la dernière action`).slice(-30);
+    S = Object.assign({}, S, { prev: null });
+    save(old);
+  });
+  if ($('reset')) twoStep($('reset'), 'Confirmer : tout effacer', () => { const g = B.newGame(S.contracts); g.players = S.players; save(g); });
+  $('goHome').onclick = () => { $('dlg').close(); goHome(); };
+};
+
+const RULES = `<div class="rules">
+<p>32 cartes, 4 joueurs, chacun pour soi. À chaque donne, l'acheteur choisit un jeu qu'il n'a pas encore joué et entame (sauf dame de pique). L'acheteur prend tous ses points ×2. On doit toujours fournir la couleur, sans obligation de monter (sauf tout atout et belote). Sans atout, l'ordre est A R D V 10 9 8 7.</p>
+<h3>Roi de cœur</h3><p>Interdit d'entamer cœur et de poser le roi de cœur au premier pli. Celui qui le prend : −80. La donne s'arrête dès qu'il tombe.</p>
+<h3>Dame de pique</h3><p>Le 7 de trèfle entame. Chaque cœur −10, dame de pique −90. Entamer cœur alors qu'il n'est pas cassé (aucun cœur défaussé sur un pli d'une autre couleur) et qu'on a autre chose : −200 et fin de la donne.</p>
+<h3>Tout atout</h3><p>Ordre V 9 A 10 R D 8 7, obligation de monter. Tout en négatif : V 20, 9 14, A 11, 10 10, R 4, D 3, der 10 (258 au total). Capot de l'acheteur : +260. Capot annoncé par un autre : à régler avec « Ajuster ».</p>
+<h3>Belote</h3><p>L'acheteur choisit l'atout et doit faire 80 (annonces non comptées). Obligation de couper, monter et pisser. Réussi : chacun marque ses points. Chute : acheteur −160, les autres 0. Annonces toujours gagnées par chacun : tierce 20, cinquante 50, cent 100, carré de valets 200, de 9 150, as/10/rois/dames 100, belote-rebelote 20.</p>
+<h3>Salade</h3><p>Pli −10, dernier pli −80 (au lieu de −10), cœur −10, dame −20, dame de pique −100, roi de cœur −80 : 460 au total. Capot : +920 pour l'acheteur, −920 pour un autre.</p>
+<h3>Plis annoncés</h3><p>Chacun annonce son nombre de plis, le dernier ne peut pas faire tomber le total sur 8. Réussi : +10 par pli (+40 pour 0). Raté : −10 par pli d'écart.</p>
+<h3>Réussite (Rio)</h3><p>Les deux premiers coups sont des valets : si tu n'en as pas, tu passes. Ensuite on ouvre une couleur avec son valet ou on monte / descend. Après un as, tu rejoues. Si tu descends à 4 cartes en gardant un valet : −200. 1er +200, 2e +100, 3e 0, 4e −100.</p>
+<h3>Dernier pli</h3><p>Celui qui prend le dernier pli : −80.</p>
+<h3>Arrière</h3><p>Quand tu entames, tu peux annoncer que tu prends tous les plis restants. Les mains sont montrées ; si quelqu'un conteste et que c'était faux, tu prends le jeu en moins (salade 460, tout atout 260, belote 160, dame 170, autres 80, ×2 pour l'acheteur).</p>
+<h3>Faute</h3><p>Parler ou montrer son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p></div>`;
+
+init();
+}
+</script>
+</body>
+</html>
