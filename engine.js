@@ -87,6 +87,7 @@
     st.buyer = Math.floor(rng() * 4);
     st.scores = [0, 0, 0, 0];
     st.history = [];
+    st.jokerLeft = 4; st.joker = false;
     dealCards(st, rng);
     st.v++;
     return st;
@@ -116,13 +117,24 @@
     st.claim = null;
     st.rioPen = [0, 0, 0, 0];
     st.lastPlay = null;
+    st.cheats = [];
   }
 
-  function choose(st0, s, c) {
+  function choose(st0, s, c, target) {
     const st = clone(st0);
+    if (st.joker) {
+      if (st.phase !== 'choose' || s !== st.chooser) throw new Error("Ce n'est pas à toi de choisir");
+      if (!Number.isInteger(target) || target === s || target < 0 || target > 3) throw new Error('Choisis un autre joueur');
+      if (!st.contracts.includes(c)) throw new Error('Jeu non disponible');
+      st.buyer = target; st.toPlay = target;
+      s = target;
+      st.remaining[s].push(c); // retiré juste en dessous
+      log(st, `Joker : ${pname(st, st.chooser)} choisit pour ${pname(st, s)}`);
+    }
     if (st.phase !== 'choose' || s !== st.buyer) throw new Error("Ce n'est pas à toi de choisir");
     if (!st.remaining[s].includes(c)) throw new Error('Jeu déjà joué');
     st.remaining[s] = st.remaining[s].filter(x => x !== c);
+    st.contract = c;
     st.contract = c;
     log(st, `${pname(st, s)} choisit ${CONTRACTS[c].name}`);
     if (c === 'belote') {
@@ -271,7 +283,11 @@
     const st = clone(st0);
     if (st.phase !== 'play') throw new Error('Pas le moment de jouer');
     if (st.toPlay !== s) throw new Error("Ce n'est pas ton tour");
-    if (!legal(st, s).includes(card)) throw new Error('Carte interdite');
+    if (!st.hands[s].includes(card)) throw new Error("Tu n'as pas cette carte");
+    if (!legal(st, s).includes(card)) {
+      if (st.contract === 'reussite') throw new Error('Carte impossible à poser');
+      st.cheats = (st.cheats || []).concat(s); // triche permise, à repérer
+    }
     st.hands[s] = st.hands[s].filter(x => x !== card);
 
     if (st.contract === 'reussite') {
@@ -305,13 +321,11 @@
 
     if (st.contract === 'dame') {
       if (!st.trick.length && suit(card) === 'H' && !st.broken && st.hands[s].some(x => suit(x) !== 'H')) {
-        // entame cœur interdite : pénalité et fin de la donne
-        st.trick.push({ p: s, c: card });
-        st.penalty = { p: s, pts: -200, flat: true, reason: 'Entame à cœur non cassé' };
-        log(st, `${pname(st, s)} entame cœur alors qu'il n'est pas cassé : −200`);
-        endDeal(st);
-        st.v++;
-        return st;
+        // entame cœur interdite : −200, donne annulée, l'acheteur rechoisit
+        const next = faute(st, s);
+        next.history[next.history.length - 1].note = 'Cœur non ouvert : ' + pname(st, s);
+        log(next, `${pname(st, s)} a entamé cœur avant l'ouverture : −200, on redonne`);
+        return next;
       }
       if (st.trick.length && suit(card) === 'H' && suit(st.trick[0].c) !== 'H') st.broken = true;
     }
@@ -425,6 +439,10 @@
       const p = st.won.findIndex(w => w.includes('KH'));
       raw[p] = -80;
       detail[p] = 'Roi de cœur';
+    } else if (c === 'dame' && st.won.some(w => w.includes('QS') && w.filter(x => suit(x) === 'H').length === 8)) {
+      const p = st.won.findIndex(w => w.includes('QS'));
+      raw[b] = p === b ? 170 : -170; // ×2 ensuite
+      detail[b] = p === b ? 'Grand chelem réussi' : `${pname(st, p)} a tout pris`;
     } else if (c === 'dame') {
       for (let p = 0; p < 4; p++) {
         const h = st.won[p].filter(x => suit(x) === 'H').length;
@@ -465,7 +483,7 @@
       const ann = st.annonces.map(a => a.reduce((s, x) => s + x.pts, 0));
       const ok = pts[b] >= 80;
       for (let p = 0; p < 4; p++) {
-        raw[p] = (ok ? pts[p] : 0) + ann[p];
+        raw[p] = (ok ? pts[p] + (p === b ? 80 : 0) : 0) + ann[p];
         detail[p] = `${pts[p]} pts${ann[p] ? ` + ${ann[p]} annonces` : ''}`;
       }
       if (!ok) {
@@ -492,7 +510,7 @@
   function endDeal(st) {
     const r = computeDeal(st);
     st.scores = st.scores.map((s, i) => s + r.delta[i]);
-    st.history.push({ deal: st.dealNo + 1, buyer: st.buyer, contract: st.contract, trump: st.trump, delta: r.delta });
+    st.history.push({ joker: !!st.joker, deal: st.dealNo + 1, buyer: st.buyer, contract: st.contract, trump: st.trump, delta: r.delta });
     st.dealResult = r;
     st.phase = 'dealEnd';
     log(st, `Fin de la donne : ${r.delta.map((d, i) => `${pname(st, i)} ${d >= 0 ? '+' : ''}${d}`).join(', ')}`);
@@ -502,7 +520,12 @@
     const st = clone(st0);
     if (st.phase !== 'dealEnd') throw new Error('Donne pas finie');
     if (st.remaining.every(r => !r.length)) {
-      st.phase = 'over';
+      if (st.jokerLeft === undefined) st.jokerLeft = 4;
+      if (!st.jokerLeft) { st.phase = 'over'; st.v++; return st; }
+      st.chooser = ((st.joker ? st.chooser : st.buyer) + 1) % 4;
+      st.jokerLeft--; st.joker = true; st.dealNo++;
+      st.buyer = st.chooser;
+      dealCards(st, rng);
       st.v++;
       return st;
     }
@@ -657,7 +680,7 @@
     const delta = [0, 0, 0, 0];
     delta[s] = -200;
     st.history.push({ faute: true, note: 'Faute de ' + pname(st, s), delta });
-    if (st.contract && !st.remaining[st.buyer].includes(st.contract)) {
+    if (st.joker) { st.buyer = st.chooser; } else if (st.contract && !st.remaining[st.buyer].includes(st.contract)) {
       st.remaining[st.buyer].push(st.contract);
       st.remaining[st.buyer] = st.contracts.filter(x => st.remaining[st.buyer].includes(x));
     }
@@ -667,6 +690,19 @@
     st.log = keepLog;
     st.v++;
     return st;
+  }
+
+  // Accusation de triche : si c'est vrai, −200 et on redonne
+  function accuse(st0, by, s, rng = Math.random) {
+    let st = clone(st0);
+    if (by === s || !(st.cheats || []).includes(s)) throw new Error('Pas de triche de ce joueur');
+    if (st.phase === 'dealEnd') {
+      st.scores = st.scores.map((v, i) => v - st.dealResult.delta[i]);
+      st.history.pop();
+      st.phase = 'play';
+    }
+    log(st, `${pname(st, by)} a repéré la triche de ${pname(st, s)}`);
+    return faute(st, s, rng);
   }
 
   function adjust(st0, s, pts, note) {
@@ -692,7 +728,7 @@
   const API = {
     SUITS, RANKS, DECK, CONTRACTS, CONTRACT_IDS, SUIT_NAME,
     suit, rank, newGame, seat, leave, start, choose, chooseTrump, bid, forbiddenBid,
-    legal, play, nextDeal, adjust, computeDeal, canClaim, claim, cancelClaim, acceptClaim, contestClaim, claimIsValid, faute, CLAIM_PEN, findAnnonces, saladeCard, cardPts, pname, clone,
+    legal, play, nextDeal, adjust, computeDeal, canClaim, claim, cancelClaim, acceptClaim, contestClaim, claimIsValid, faute, accuse, CLAIM_PEN, findAnnonces, saladeCard, cardPts, pname, clone,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.Barbu = API;

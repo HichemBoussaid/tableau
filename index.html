@@ -78,7 +78,7 @@ h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 8px;font-weight:70
 <div>
   <div class="top" id="scores"></div>
   <div class="bar"><div class="info" id="info"></div>
-    <div class="row" style="gap:6px"><button class="ghost tbtn" id="bMore">Menu ⋯</button></div>
+    <div class="row" style="gap:6px"><button class="ghost tbtn" id="bHist">Historique</button><button class="ghost tbtn" id="bMore">Menu ⋯</button></div>
   </div>
   <p id="sync" style="font-size:12px;color:var(--mute);margin:-4px 0 8px"></p>
 
@@ -292,7 +292,7 @@ function join(c) {
   }, err => { clearTimeout(timer); $('panel').innerHTML = `<div class="box"><p>Erreur : ${esc(err && err.message || err)}</p></div>`; });
 }
 
-let queue = Promise.resolve();
+let queue = Promise.resolve(), seenTrick = '', holdUntil = 0;
 function save(next) { queue = queue.then(() => doSave(next)); return queue; }
 const syncInfo = { room: false, last: null, via: '' };
 function showSync() {
@@ -378,20 +378,24 @@ function renderSide() {
     const label = h.adjust ? 'Ajust.' + (h.note ? ' · ' + esc(h.note) : '') : h.faute ? esc(h.note || 'Faute') : `${h.deal}. ${esc(B.CONTRACTS[h.contract].short)}${h.trump ? ' ' + SYM[h.trump] : ''} · ${esc(nm(h.buyer))}`;
     return `<tr><td>${label}</td>${h.delta.map(d => `<td class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${d ? sign(d) : ''}</td>`).join('')}</tr>`;
   }).reverse().join('');
-  $('side').innerHTML = `<div class="box"><h2>Scores</h2><div class="scroll"><table><tr><th>Donne</th>${[0,1,2,3].map(i => `<th>${esc(nm(i))}</th>`).join('')}</tr><tr><th>Total</th>${S.scores.map(s => `<th class="${s < 0 ? 'neg' : ''}">${s}</th>`).join('')}</tr>${rows}</table></div></div>
+  const left = S.remaining ? `<div class="box"><h2>Jeux restants</h2><ul class="log">${[0,1,2,3].map(i => `<li><strong>${esc(nm(i))}</strong> : ${S.remaining[i].map(c => B.CONTRACTS[c].short).join(', ') || 'aucun'}</li>`).join('')}</ul></div>` : '';
+  $('side').innerHTML = left + `<div class="box"><h2>Scores</h2><div class="scroll"><table><tr><th>Donne</th>${[0,1,2,3].map(i => `<th>${esc(nm(i))}</th>`).join('')}</tr><tr><th>Total</th>${S.scores.map(s => `<th class="${s < 0 ? 'neg' : ''}">${s}</th>`).join('')}</tr>${rows}</table></div></div>
     ${S.log && S.log.length ? `<div class="box"><h2>Ce qui vient de se passer</h2><ul class="log">${S.log.slice(-8).reverse().map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}`;
 }
 
 function renderGame() {
   const me = mySeat();
   const view = me >= 0 ? me : 0;
-  const pos = i => ['bot', 'left', 'top', 'right'][(i - view + 4) % 4];
+  const pos = i => ['bot', 'right', 'top', 'left'][(i - view + 4) % 4];
   const active = ['play','bid','choose','trump'].includes(S.phase);
   $('table').style.display = 'block';
+  const key = S.lastTrick ? S.dealNo + '-' + S.trickNo : '';
+  if (key && key !== seenTrick && !S.trick.length) { seenTrick = key; holdUntil = Date.now() + 2500; setTimeout(() => S && S.players && render(), 2550); }
+  const hold = !!key && !S.trick.length && Date.now() < holdUntil;
 
   $('scores').innerHTML = S.players.map((p, i) => `<div class="chip ${S.toPlay === i && active ? 'turn' : ''}">${esc(nm(i))}${i === S.buyer && S.phase !== 'over' ? '<span class="tag">acheteur</span>' : ''}<b class="${S.scores[i] < 0 ? 'neg' : ''}">${S.scores[i]}</b></div>`).join('');
 
-  const total = S.contracts.length * 4;
+  const total = S.contracts.length * 4 + 4;
   const ctr = S.contract ? B.CONTRACTS[S.contract].name + (S.trump ? ' ' + SYM[S.trump] : '') : '—';
   $('info').innerHTML = S.phase === 'over' ? `<strong>Partie terminée</strong>` : `Donne <strong>${S.dealNo + 1}/${total}</strong> · <strong>${esc(ctr)}</strong>`;
 
@@ -416,24 +420,31 @@ function renderGame() {
     }).join('')}</div>`;
     if (S.lastPlay) prev = `<div class="prev">Dernière carte : ${esc(nm(S.lastPlay.p))}</div>`;
   } else if (['play','dealEnd','claim'].includes(S.phase)) {
-    center = `<div class="trick">${S.trick.map(t => cardHTML(t.c, 't-' + pos(t.p))).join('')}</div>`;
+    center = `<div class="trick">${(hold ? S.lastTrick.cards : S.trick).map(t => cardHTML(t.c, 't-' + pos(t.p))).join('')}</div>`;
     if (S.lastTrick) prev = `<div class="prev">Pli précédent<div class="cs">${S.lastTrick.cards.map(t => `<div class="${t.p === S.lastTrick.winner ? 'win' : ''}">${cardHTML(t.c, 'mini')}<div class="who">${esc(nm(t.p))}</div></div>`).join('')}</div></div>`;
   }
   $('table').innerHTML = prev + seatsHTML + `<div class="center">${center}</div>`;
 
   if (me >= 0 && S.hands && S.phase !== 'over') {
     const L = B.legal(S, me);
-    const myTurn = S.phase === 'play' && S.toPlay === me;
+    const myTurn = !hold && S.phase === 'play' && S.toPlay === me;
     $('hand').innerHTML = S.hands[me].map(c => {
       const ok = myTurn && L.includes(c);
-      return cardHTML(c, myTurn ? (ok ? 'ok' : 'no') : '', 'button', `data-c="${c}" ${ok ? '' : 'disabled'} aria-label="${c}"`);
+      const can = myTurn && (ok || S.contract !== 'reussite');
+      return cardHTML(c, myTurn ? (ok ? 'ok' : 'no') : '', 'button', `data-c="${c}" ${can ? '' : 'disabled'} aria-label="${c}"`);
     }).join('');
     $('hand').querySelectorAll('button[data-c]').forEach(b => b.onclick = () => act(st => B.play(st, me, b.dataset.c)));
   }
 
   let html = '';
   const isBuyer = me === S.buyer;
-  if (S.phase === 'choose') {
+  if (hold) {
+    html = `<div class="box"><p style="margin:0">Pli pour <strong>${esc(nm(S.lastTrick.winner))}</strong></p></div>`;
+  } else if (S.phase === 'choose' && S.joker) {
+    html = me === S.chooser
+      ? `<div class="box"><h2>Tour joker</h2><p>Choisis qui devient l'acheteur, puis son jeu.</p><select id="jk" aria-label="Acheteur">${[0,1,2,3].filter(i => i !== me).map(i => `<option value="${i}">${esc(nm(i))}</option>`).join('')}</select><div class="grid" style="margin-top:8px">${S.contracts.map(c => `<button data-jk="${c}">${B.CONTRACTS[c].name}</button>`).join('')}</div></div>`
+      : `<div class="box"><p>Tour joker : ${esc(nm(S.chooser))} choisit l'acheteur et le jeu…</p></div>`;
+  } else if (S.phase === 'choose') {
     html = isBuyer
       ? `<div class="box"><h2>À toi de choisir le jeu</h2><p>Regarde ta main puis choisis.</p><div class="grid">${S.remaining[me].map(c => `<button data-ct="${c}">${B.CONTRACTS[c].name}</button>`).join('')}</div></div>`
       : `<div class="box"><p>${esc(nm(S.buyer))} choisit le jeu… Jeux restants pour lui : ${S.remaining[S.buyer].map(c => B.CONTRACTS[c].short).join(', ')}</p></div>`;
@@ -468,8 +479,17 @@ function renderGame() {
     html = `<div class="box"><h2>Classement final</h2><table>${rank.map((i, k) => `<tr><td>${k + 1}. ${esc(nm(i))}</td><td class="${S.scores[i] < 0 ? 'neg' : 'pos'}">${S.scores[i]}</td></tr>`).join('')}</table>
       <div class="row" style="justify-content:flex-start;margin-top:12px">${me >= 0 ? '<button id="bAgain">Nouvelle partie, mêmes places</button>' : ''}</div></div>`;
   }
+  if (!hold && S.contract === 'belote' && S.annonces && ['play','dealEnd'].includes(S.phase)) {
+    const a = [0,1,2,3].flatMap(p => (S.annonces[p] || []).map(x => `<p style="margin:6px 0 2px">${esc(nm(p))} : ${esc(x.type)} (${x.pts})</p><div class="row" style="justify-content:flex-start;gap:3px">${x.cards.map(c => cardHTML(c, 'mini')).join('')}</div>`));
+    if (a.length) html += `<div class="box"><h2>Annonces</h2>${a.join('')}</div>`;
+  }
+  if (!hold && me >= 0 && S.contract && S.contract !== 'reussite' && ['play','claim','dealEnd'].includes(S.phase)) {
+    html += `<div class="box"><p>Quelqu'un a triché ?</p><div class="row" style="justify-content:flex-start">${[0,1,2,3].filter(i => i !== me).map(i => `<button class="ghost tbtn" data-tri="${i}">${esc(nm(i))} a triché</button>`).join('')}</div></div>`;
+  }
   $('panel').innerHTML = html;
   renderSide();
+  document.querySelectorAll('[data-jk]').forEach(b => b.onclick = () => { const t = +$('jk').value; act(st => B.choose(st, me, b.dataset.jk, t)); });
+  document.querySelectorAll('[data-tri]').forEach(b => b.onclick = () => act(st => B.accuse(st, me, +b.dataset.tri)));
 
   document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => act(st => B.choose(st, me, b.dataset.ct)));
   document.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => act(st => B.chooseTrump(st, me, b.dataset.tr)));
@@ -487,6 +507,8 @@ $('dlgClose').onclick = () => $('dlg').close();
 function twoStep(btn, label, fn) {
   btn.onclick = () => { if (btn.dataset.sure) { fn(); $('dlg').close(); } else { btn.dataset.sure = 1; btn.textContent = label; } };
 }
+
+$('bHist').onclick = () => { if (S && S.players && S.history) { renderSide(); openDlg($('side').innerHTML); } };
 
 $('bMore').onclick = () => {
   const me = mySeat();
@@ -523,15 +545,15 @@ $('bMore').onclick = () => {
 const RULES = `<div class="rules">
 <p>32 cartes, 4 joueurs, chacun pour soi. À chaque donne, l'acheteur choisit un jeu qu'il n'a pas encore joué et entame (sauf dame de pique). L'acheteur prend tous ses points ×2. On doit toujours fournir la couleur, sans obligation de monter (sauf tout atout et belote). Sans atout, l'ordre est A R D V 10 9 8 7.</p>
 <h3>Roi de cœur</h3><p>Interdit d'entamer cœur et de poser le roi de cœur au premier pli. Celui qui le prend : −80. La donne s'arrête dès qu'il tombe.</p>
-<h3>Dame de pique</h3><p>Le 7 de trèfle entame. Chaque cœur −10, dame de pique −90. Entamer cœur alors qu'il n'est pas cassé (aucun cœur défaussé sur un pli d'une autre couleur) et qu'on a autre chose : −200 et fin de la donne.</p>
+<h3>Dame de pique</h3><p>Le 7 de trèfle entame. Chaque cœur −10, dame de pique −90. Entamer cœur alors qu'il n'est pas cassé (aucun cœur défaussé sur un pli d'une autre couleur) et qu'on a autre chose : −200, la donne est annulée, on redonne et l'acheteur rechoisit parmi ses jeux restants (dame de pique comprise).</p>
 <h3>Tout atout</h3><p>Ordre V 9 A 10 R D 8 7, obligation de monter. Tout en négatif : V 20, 9 14, A 11, 10 10, R 4, D 3, der 10 (258 au total). Capot de l'acheteur : +260. Capot annoncé par un autre : à régler avec « Ajuster ».</p>
-<h3>Belote</h3><p>L'acheteur choisit l'atout et doit faire 80 (annonces non comptées). Obligation de couper, monter et pisser. Réussi : chacun marque ses points. Chute : acheteur −160, les autres 0. Annonces toujours gagnées par chacun : tierce 20, cinquante 50, cent 100, carré de valets 200, de 9 150, as/10/rois/dames 100, belote-rebelote 20.</p>
+<h3>Belote</h3><p>L'acheteur choisit l'atout et doit faire 80 (annonces non comptées). Obligation de couper, monter et pisser. Réussi : chacun marque ses points, l'acheteur ajoute 80 (puis ×2). Chute : acheteur −160, les autres 0. Annonces toujours gagnées par chacun : tierce 20, cinquante 50, cent 100, carré de valets 200, de 9 150, as/10/rois/dames 100, belote-rebelote 20.</p>
 <h3>Salade</h3><p>Pli −10, dernier pli −80 (au lieu de −10), cœur −10, dame −20, dame de pique −100, roi de cœur −80 : 460 au total. Capot : +920 pour l'acheteur, −920 pour un autre.</p>
 <h3>Plis annoncés</h3><p>Chacun annonce son nombre de plis, le dernier ne peut pas faire tomber le total sur 8. Réussi : +10 par pli (+40 pour 0). Raté : −10 par pli d'écart.</p>
 <h3>Réussite (Rio)</h3><p>Les deux premiers coups sont des valets : si tu n'en as pas, tu passes. Ensuite on ouvre une couleur avec son valet ou on monte / descend. Après un as, tu rejoues. Si tu descends à 4 cartes en gardant un valet : −200. 1er +200, 2e +100, 3e 0, 4e −100.</p>
 <h3>Dernier pli</h3><p>Celui qui prend le dernier pli : −80.</p>
 <h3>Arrière</h3><p>Quand tu entames, tu peux annoncer que tu prends tous les plis restants. Les mains sont montrées ; si quelqu'un conteste et que c'était faux, tu prends le jeu en moins (salade 460, tout atout 260, belote 160, dame 170, autres 80, ×2 pour l'acheteur).</p>
-<h3>Faute</h3><p>Parler ou montrer son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p></div>`;
+<h3>Triche</h3><p>On peut jouer une carte interdite (sauf au Rio). Si un autre le repère avant la donne suivante : −200 et on redonne.</p><h3>Tout prendre à la dame de pique</h3><p>Si un joueur prend tous les cœurs et la dame : l'acheteur marque +340 si c'est lui, −340 sinon.</p><h3>Tour joker</h3><p>4 dernières donnes : chacun choisit un autre joueur comme acheteur, et son jeu.</p><h3>Faute</h3><p>Parler ou montrer son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p></div>`;
 
 init();
 }
