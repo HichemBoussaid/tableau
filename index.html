@@ -415,7 +415,7 @@ function renderGame() {
   if (S.contract === 'reussite' && S.rows) {
     center = `<div class="rows">${B.SUITS.map(su => {
       const r = S.rows[su];
-      const cells = B.RANKS.map((rk, i) => r && i >= r.lo && i <= r.hi ? cardHTML(rk + su, 'mini' + (S.lastPlay && S.lastPlay.c === rk + su ? ' last' : '')) : '<span class="slot"></span>').join('');
+      const cells = B.RANKS.map((rk, i) => (S.placed || []).includes(rk + su) || (r && i >= r.lo && i <= r.hi) ? cardHTML(rk + su, 'mini' + (S.lastPlay && S.lastPlay.c === rk + su ? ' last' : '')) : '<span class="slot"></span>').join('');
       return `<div class="rrow"><span class="lab" style="color:${/[HD]/.test(su) ? '#ff7a70' : '#fff'}">${SYM[su]}</span>${cells}</div>`;
     }).join('')}</div>`;
     if (S.lastPlay) prev = `<div class="prev">Dernière carte : ${esc(nm(S.lastPlay.p))}</div>`;
@@ -430,7 +430,7 @@ function renderGame() {
     const myTurn = !hold && S.phase === 'play' && S.toPlay === me;
     $('hand').innerHTML = S.hands[me].map(c => {
       const ok = myTurn && L.includes(c);
-      const can = myTurn && (ok || S.contract !== 'reussite');
+      const can = myTurn;
       return cardHTML(c, myTurn ? (ok ? 'ok' : 'no') : '', 'button', `data-c="${c}" ${can ? '' : 'disabled'} aria-label="${c}"`);
     }).join('');
     $('hand').querySelectorAll('button[data-c]').forEach(b => b.onclick = () => act(st => B.play(st, me, b.dataset.c)));
@@ -472,7 +472,7 @@ function renderGame() {
     html = `<div class="box"><h2>${esc(nm(c))} annonce arrière</h2><p>Toutes les mains sont visibles. Si quelqu'un crie « fausse arrière », la page vérifie si ${esc(nm(c))} pouvait vraiment tout prendre, quoi que jouent les autres. Si c'est faux, il prend le jeu en moins (−${B.CLAIM_PEN[S.contract]}${c === S.buyer ? ' ×2' : ''}).</p><div class="reveal">${hands}</div><div class="row" style="justify-content:flex-start;margin-top:12px">${btns}</div><p style="margin-top:8px">Validé par : ${S.claim.ok.map(nm).map(esc).join(', ') || 'personne pour l\'instant'}</p></div>`;
   } else if (S.phase === 'dealEnd') {
     const r = S.dealResult;
-    html = `<div class="box"><h2>Fin de la donne · ${esc(B.CONTRACTS[S.contract].name)}</h2><table><tr><th>Joueur</th><th>Détail</th><th>Points</th></tr>${r.delta.map((d, i) => `<tr><td>${esc(nm(i))}${i === S.buyer ? ' (×2)' : ''}</td><td>${esc(r.detail[i] || '')}</td><td class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${sign(d)}</td></tr>`).join('')}</table>
+    html = `<div class="box"><h2>Fin de la donne · ${esc(B.CONTRACTS[S.contract].name)}</h2><table><tr><th>Joueur</th><th>Détail</th><th>Points</th></tr>${r.delta.map((d, i) => `<tr><td>${esc(nm(i))}${i === S.buyer && !['belote','reussite'].includes(S.contract) ? ' (×2)' : ''}</td><td>${esc(r.detail[i] || '')}</td><td class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${sign(d)}</td></tr>`).join('')}</table>
       <div class="row" style="justify-content:flex-start;margin-top:12px">${me >= 0 ? '<button id="bNext">Donne suivante</button>' : ''}</div></div>`;
   } else if (S.phase === 'over') {
     const rank = [0,1,2,3].sort((a, b) => S.scores[b] - S.scores[a]);
@@ -483,11 +483,15 @@ function renderGame() {
     const a = [0,1,2,3].flatMap(p => (S.annonces[p] || []).map(x => `<p style="margin:6px 0 2px">${esc(nm(p))} : ${esc(x.type)} (${x.pts})</p><div class="row" style="justify-content:flex-start;gap:3px">${x.cards.map(c => cardHTML(c, 'mini')).join('')}</div>`));
     if (a.length) html += `<div class="box"><h2>Annonces</h2>${a.join('')}</div>`;
   }
-  if (!hold && me >= 0 && S.contract && S.contract !== 'reussite' && ['play','claim','dealEnd'].includes(S.phase)) {
+  if (!hold && me >= 0 && S.contract && ['play','claim','dealEnd'].includes(S.phase)) {
     html += `<div class="box"><p>Quelqu'un a triché ?</p><div class="row" style="justify-content:flex-start">${[0,1,2,3].filter(i => i !== me).map(i => `<button class="ghost tbtn" data-tri="${i}">${esc(nm(i))} a triché</button>`).join('')}</div></div>`;
+  }
+  if (!hold && S.phase === 'play' && S.contract === 'reussite' && S.toPlay === me) {
+    html = `<div class="box"><button id="bPass">Je passe</button></div>` + html;
   }
   $('panel').innerHTML = html;
   renderSide();
+  if ($('bPass')) $('bPass').onclick = () => act(st => B.pass(st, me));
   document.querySelectorAll('[data-jk]').forEach(b => b.onclick = () => { const t = +$('jk').value; act(st => B.choose(st, me, b.dataset.jk, t)); });
   document.querySelectorAll('[data-tri]').forEach(b => b.onclick = () => act(st => B.accuse(st, me, +b.dataset.tri)));
 
@@ -543,17 +547,17 @@ $('bMore').onclick = () => {
 };
 
 const RULES = `<div class="rules">
-<p>32 cartes, 4 joueurs, chacun pour soi. À chaque donne, l'acheteur choisit un jeu qu'il n'a pas encore joué et entame (sauf dame de pique). L'acheteur prend tous ses points ×2. On doit toujours fournir la couleur, sans obligation de monter (sauf tout atout et belote). Sans atout, l'ordre est A R D V 10 9 8 7.</p>
+<p>32 cartes, 4 joueurs, chacun pour soi. À chaque donne, l'acheteur choisit un jeu qu'il n'a pas encore joué et entame (sauf dame de pique). L'acheteur prend ses points ×2, sauf en belote et au Rio. On doit toujours fournir la couleur, sans obligation de monter (sauf tout atout et belote). Sans atout, l'ordre est A R D V 10 9 8 7.</p>
 <h3>Roi de cœur</h3><p>Interdit d'entamer cœur et de poser le roi de cœur au premier pli. Celui qui le prend : −80. La donne s'arrête dès qu'il tombe.</p>
 <h3>Dame de pique</h3><p>Le 7 de trèfle entame. Chaque cœur −10, dame de pique −90. Entamer cœur alors qu'il n'est pas cassé (aucun cœur défaussé sur un pli d'une autre couleur) et qu'on a autre chose : −200, la donne est annulée, on redonne et l'acheteur rechoisit parmi ses jeux restants (dame de pique comprise).</p>
 <h3>Tout atout</h3><p>Ordre V 9 A 10 R D 8 7, obligation de monter. Tout en négatif : V 20, 9 14, A 11, 10 10, R 4, D 3, der 10 (258 au total). Capot de l'acheteur : +260. Capot annoncé par un autre : à régler avec « Ajuster ».</p>
-<h3>Belote</h3><p>L'acheteur choisit l'atout et doit faire 80 (annonces non comptées). Obligation de couper, monter et pisser. Réussi : chacun marque ses points, l'acheteur ajoute 80 (puis ×2). Chute : acheteur −160, les autres 0. Annonces toujours gagnées par chacun : tierce 20, cinquante 50, cent 100, carré de valets 200, de 9 150, as/10/rois/dames 100, belote-rebelote 20.</p>
+<h3>Belote</h3><p>L'acheteur choisit l'atout et doit faire 80 (annonces non comptées). Obligation de couper, monter et pisser. Réussi : chacun marque ses points, l'acheteur ajoute 80. Chute : acheteur −160, les autres 0. Annonces toujours gagnées par chacun : tierce 20, cinquante 50, cent 100, carré de valets 200, de 9 150, as/10/rois/dames 100, belote-rebelote 20.</p>
 <h3>Salade</h3><p>Pli −10, dernier pli −80 (au lieu de −10), cœur −10, dame −20, dame de pique −100, roi de cœur −80 : 460 au total. Capot : +920 pour l'acheteur, −920 pour un autre.</p>
 <h3>Plis annoncés</h3><p>Chacun annonce son nombre de plis, le dernier ne peut pas faire tomber le total sur 8. Réussi : +10 par pli (+40 pour 0). Raté : −10 par pli d'écart.</p>
 <h3>Réussite (Rio)</h3><p>Les deux premiers coups sont des valets : si tu n'en as pas, tu passes. Ensuite on ouvre une couleur avec son valet ou on monte / descend. Après un as, tu rejoues. Si tu descends à 4 cartes en gardant un valet : −200. 1er +200, 2e +100, 3e 0, 4e −100.</p>
 <h3>Dernier pli</h3><p>Celui qui prend le dernier pli : −80.</p>
 <h3>Arrière</h3><p>Quand tu entames, tu peux annoncer que tu prends tous les plis restants. Les mains sont montrées ; si quelqu'un conteste et que c'était faux, tu prends le jeu en moins (salade 460, tout atout 260, belote 160, dame 170, autres 80, ×2 pour l'acheteur).</p>
-<h3>Triche</h3><p>On peut jouer une carte interdite (sauf au Rio). Si un autre le repère avant la donne suivante : −200 et on redonne.</p><h3>Tout prendre à la dame de pique</h3><p>Si un joueur prend tous les cœurs et la dame : l'acheteur marque +340 si c'est lui, −340 sinon.</p><h3>Tour joker</h3><p>4 dernières donnes : chacun choisit un autre joueur comme acheteur, et son jeu.</p><h3>Faute</h3><p>Parler ou montrer son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p></div>`;
+<h3>Triche</h3><p>Aucune carte n'est forcée. Au Rio, on passe avec « Je passe ». Si un autre le repère avant la donne suivante : −200 et on redonne.</p><h3>Tout prendre à la dame de pique</h3><p>Si un joueur prend tous les cœurs et la dame : l'acheteur marque +340 si c'est lui, −340 sinon.</p><h3>Tour joker</h3><p>4 dernières donnes : chacun choisit un autre joueur comme acheteur, et son jeu.</p><h3>Faute</h3><p>Parler ou montrer son jeu : −200, la donne est annulée et l'acheteur rechoisit.</p></div>`;
 
 init();
 }

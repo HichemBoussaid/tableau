@@ -118,6 +118,7 @@
     st.rioPen = [0, 0, 0, 0];
     st.lastPlay = null;
     st.cheats = [];
+    st.placed = [];
   }
 
   function choose(st0, s, c, target) {
@@ -146,7 +147,6 @@
       st.phase = 'play';
       st.rows = { S: null, H: null, D: null, C: null };
       st.toPlay = s;
-      autoPass(st);
     } else {
       beginPlay(st);
     }
@@ -285,17 +285,23 @@
     if (st.toPlay !== s) throw new Error("Ce n'est pas ton tour");
     if (!st.hands[s].includes(card)) throw new Error("Tu n'as pas cette carte");
     if (!legal(st, s).includes(card)) {
-      if (st.contract === 'reussite') throw new Error('Carte impossible à poser');
       st.cheats = (st.cheats || []).concat(s); // triche permise, à repérer
     }
     st.hands[s] = st.hands[s].filter(x => x !== card);
 
     if (st.contract === 'reussite') {
       const su = suit(card), i = seqIdx(card);
+      const ok = reussiteOk(st.rows, card);
+      st.placed = (st.placed || []).concat(card);
+      if (ok) {
+        const r = st.rows[su] || (st.rows[su] = { lo: i, hi: i });
+        r.lo = Math.min(r.lo, i); r.hi = Math.max(r.hi, i);
+      }
       const r = st.rows[su];
-      if (!r) st.rows[su] = { lo: i, hi: i };
-      else if (i === r.hi + 1) r.hi = i;
-      else r.lo = i;
+      if (r) { // absorbe les cartes posées en trichant
+        while (st.placed.includes(RANKS[r.hi + 1] + su)) r.hi++;
+        while (st.placed.includes(RANKS[r.lo - 1] + su)) r.lo--;
+      }
       st.lastPlay = { p: s, c: card };
       if (!st.rioPen) st.rioPen = [0, 0, 0, 0]; // partie commencée avec l'ancienne version
       if (st.hands[s].length === 4 && st.hands[s].some(x => rank(x) === 'J')) {
@@ -312,8 +318,7 @@
         endDeal(st);
       } else {
         // après un as, on rejoue
-        st.toPlay = rank(card) === 'A' && st.hands[s].length ? s : (s + 1) % 4;
-        autoPass(st);
+        st.toPlay = rank(card) === 'A' && st.hands[s].length ? s : nextRio(st, s);
       }
       st.v++;
       return st;
@@ -359,6 +364,21 @@
   function dameFinished(st) {
     const all = st.won.flat();
     return all.includes('QS') && all.filter(c => suit(c) === 'H').length === 8;
+  }
+
+  function nextRio(st, s) {
+    let p = (s + 1) % 4;
+    while (st.finished.includes(p)) p = (p + 1) % 4;
+    return p;
+  }
+  // Rio : passer est toujours permis (passer en pouvant jouer = triche)
+  function pass(st0, s) {
+    const st = clone(st0);
+    if (st.phase !== 'play' || st.contract !== 'reussite' || st.toPlay !== s) throw new Error("Tu ne peux pas passer");
+    if (legal(st, s).length) st.cheats = (st.cheats || []).concat(s);
+    st.toPlay = nextRio(st, s);
+    st.v++;
+    return st;
   }
 
   // Passe automatiquement les joueurs qui ne peuvent pas poser (réussite)
@@ -487,7 +507,7 @@
         detail[p] = `${pts[p]} pts${ann[p] ? ` + ${ann[p]} annonces` : ''}`;
       }
       if (!ok) {
-        raw[b] = -80 + ann[b]; // ×2 => -160 + annonces×2
+        raw[b] = -160 + ann[b];
         detail[b] = `${pts[b]} pts : chute${ann[b] ? ` (+${ann[b]} annonces)` : ''}`;
       }
     } else if (c === 'plis') {
@@ -503,7 +523,7 @@
         detail[p] = `${i + 1}e${st.rioPen && st.rioPen[p] ? ' (valet gardé −200)' : ''}`;
       });
     }
-    const delta = raw.map((v, p) => (p === b ? v * 2 : v));
+    const delta = raw.map((v, p) => (p === b && c !== 'belote' && c !== 'reussite' ? v * 2 : v));
     return { delta, raw, detail };
   }
 
@@ -587,6 +607,7 @@
     } else {
       log(st, `Fausse arrière ! ${pname(st, c)} prend le jeu en moins`);
       st.penalty = { p: c, pts: -CLAIM_PEN[st.contract], flat: false, reason: 'Fausse arrière' };
+      if (st.contract === 'belote') st.penalty.flat = true;
       st.claim = null;
       endDeal(st);
     }
@@ -728,7 +749,7 @@
   const API = {
     SUITS, RANKS, DECK, CONTRACTS, CONTRACT_IDS, SUIT_NAME,
     suit, rank, newGame, seat, leave, start, choose, chooseTrump, bid, forbiddenBid,
-    legal, play, nextDeal, adjust, computeDeal, canClaim, claim, cancelClaim, acceptClaim, contestClaim, claimIsValid, faute, accuse, CLAIM_PEN, findAnnonces, saladeCard, cardPts, pname, clone,
+    legal, play, nextDeal, adjust, computeDeal, canClaim, claim, cancelClaim, acceptClaim, contestClaim, claimIsValid, faute, accuse, pass, CLAIM_PEN, findAnnonces, saladeCard, cardPts, pname, clone,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.Barbu = API;
